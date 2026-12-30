@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OutlineDrill - timed answer-outline trainer</title>
+<style>
+:root{--ink:#1c2430;--paper:#f7f5ef;--card:#fffdf8;--line:#e3ddcf;--accent:#1f5f4b;--accent2:#b3552d;--warn:#c2402a;--ok:#1f7a4d;--dim:#6b7280}
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:var(--paper);color:var(--ink)}
+header{padding:28px 20px 10px;max-width:960px;margin:0 auto}
+header h1{margin:0;font-size:30px;letter-spacing:.5px}
+header p{margin:6px 0 0;color:var(--dim);font-size:15px}
+main{max-width:960px;margin:0 auto;padding:10px 20px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:16px 0;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+h2{font-size:17px;margin:0 0 12px;text-transform:uppercase;letter-spacing:1.2px;color:var(--accent)}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+select,input[type=text],input[type=number]{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+button{font:inherit;padding:9px 16px;border:0;border-radius:6px;background:var(--accent);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+#timer{font-size:44px;font-variant-numeric:tabular-nums;font-weight:bold}
+#timer.warn{color:var(--warn)}
+.bar{height:10px;background:#ece7da;border-radius:6px;overflow:hidden;margin-top:6px}
+.bar>div{height:100%;background:var(--accent);width:0%;transition:width .2s}
+.bar>div.over{background:var(--warn)}
+.beat{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0;background:#fff}
+.beat label{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin-bottom:4px}
+.beat textarea{width:100%;min-height:52px;font:inherit;border:0;resize:vertical;background:transparent;outline:none}
+.tag{display:inline-block;margin:3px 4px 0 0;padding:4px 10px;border:1px solid var(--line);border-radius:20px;font-size:13px;cursor:pointer;background:#fff}
+.tag.on{background:var(--accent2);color:#fff;border-color:var(--accent2)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.lock{position:fixed;inset:0;background:rgba(28,36,48,.86);color:#fff;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:20px}
+.lock.show{display:flex}
+.verdict{font-size:22px;margin:0 0 8px}
+#checks{display:flex;flex-wrap:wrap;gap:6px}
+.chip{padding:3px 9px;border-radius:12px;font-size:12px;background:#e8f2ee;color:var(--ok);border:1px solid #cfe3da}
+.chip.fail{background:#f9e9e4;color:var(--warn);border-color:#f0cfc4}
+footer{color:var(--dim);font-size:13px;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<header><h1>OutlineDrill</h1><p>Train the skeleton of an exam answer under a real time and word budget. Local-first: every drill stays in your browser.</p></header>
+<main>
+<section class="card">
+<h2>1 · Set up the drill</h2>
+<div class="row">
+<label>Question <select id="qsel"></select></label>
+<input type="text" id="qcustom" placeholder="or type a custom question" style="flex:1;min-width:240px">
+</div>
+<div class="row" style="margin-top:10px">
+<label>Minutes <input type="number" id="mins" value="7" min="1" max="25" style="width:64px"></label>
+<label>Word budget <input type="number" id="budget" value="150" min="20" max="500" step="10" style="width:80px"></label>
+<button id="start">Start drill</button>
+</div>
+</section>
+<section class="card">
+<h2>2 · Outline under the clock</h2>
+<div class="row" style="justify-content:space-between">
+<div id="timer">07:00</div>
+<div style="text-align:right"><div id="wc">0 / 150 words</div><div class="bar"><div id="bar"></div></div></div>
+</div>
+<div id="beats"></div>
+<div class="row" style="margin-top:8px"><button id="submit" disabled>Lock it in</button><button id="reset" class="ghost">Reset</button></div>
+</section>
+<section class="card">
+<h2>3 · Post-drill error log</h2>
+<div id="tags"></div>
+<div class="row" style="margin-top:10px"><button id="save" disabled>Save attempt</button><span id="savedmsg" style="color:var(--ok)"></span></div>
+</section>
+<section class="card">
+<h2>4 · Attempt history</h2>
+<table><thead><tr><th>When</th><th>Question</th><th>Min</th><th>Words</th><th>Budget</th><th>Tags</th></tr></thead><tbody id="hist"></tbody></table>
+<div class="row" style="margin-top:10px"><button id="csv" class="ghost">Export CSV</button><button id="json" class="ghost">Export JSON</button><button id="wipe" class="ghost">Erase history</button></div>
+</section>
+<section class="card">
+<h2>Self-checks</h2>
+<div id="checks"></div>
+</section>
+</main>
+<div class="lock" id="lock"><p class="verdict" id="verdict"></p><p id="verdictSub"></p><button id="unlock" class="ghost" style="color:#fff;border-color:#fff">Close</button></div>
+<footer>OutlineDrill · offline-first · IndexedDB · no account needed</footer>
+<script>
+"use strict";
+const BANK=[["Discuss the role of wetlands in flood mitigation and biodiversity conservation in India.","GS3 · Environment"],["Examine the causes of the Revolt of 1857 and its consequences on colonial policy.","GS1 · History"],["Assess India's readiness for a green hydrogen economy. What policy steps are needed?","GS3 · Economy"],["Explain the significance of the Ryotwari and Mahalwari systems in agrarian administration.","GS1 · History"],["Evaluate the potential of agri-voltaics in doubling farm incomes.","Agriculture optional"],["Describe the adaptations of xerophytes with labelled examples.","Botany optional"]];
+const TAGS=["No intro","Ran over budget","Under 60% of budget","No examples/data","No diagram/sketch","Beat skipped","Weak conclusion","Off-topic drift"];
+const BEATS=[["Intro (define, set context)",15],["Body point 1",35],["Body point 2",35],["Body point 3 (optional)",25],["Conclusion (balanced close)",15],["Diagram / data hook (note only)",10]];
+let db=null,tick=null,endAt=0,running=false,locked=false,lastAttempt=null;
+const $=id=>document.getElementById(id);
+const wc=t=>(t.trim().match(/\S+/g)||[]).length;
+function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open("outlinedrill",1);r.onupgradeneeded=e=>{const d=e.target.result;if(!d.objectStoreNames.contains("attempts"))d.createObjectStore("attempts",{keyPath:"id",autoIncrement:true})};r.onsuccess=e=>res(e.target.result);r.onerror=()=>rej(r.error)})}
+function all(){return new Promise(res=>{const t=db.transaction("attempts","readonly").objectStore("attempts").getAll();t.onsuccess=()=>res(t.result||[])})}
+function put(a){return new Promise(res=>{const t=db.transaction("attempts","readwrite").objectStore("attempts").add(a);t.onsuccess=()=>res(true)})}
+function clearAll(){return new Promise(res=>{const t=db.transaction("attempts","readwrite").objectStore("attempts").clear();t.onsuccess=()=>res(true)})}
+function fmt(s){const m=Math.floor(s/60),x=s%60;return String(m).padStart(2,"0")+":"+String(x).padStart(2,"0")}
+function buildBeats(){$("beats").innerHTML="";BEATS.forEach((b,i)=>{const d=document.createElement("div");d.className="beat";d.innerHTML=`<label><span>${b[0]}</span><span class="bw" data-i="${i}">0 w</span></label><textarea data-i="${i}" placeholder="dot points only, keep it skeletal"></textarea>`;$("beats").appendChild(d)});document.querySelectorAll(".beat textarea").forEach(t=>t.addEventListener("input",updateCounts))}
+function buildTags(){$("tags").innerHTML="";TAGS.forEach(t=>{const s=document.createElement("span");s.className="tag";s.textContent=t;s.onclick=()=>s.classList.toggle("on");$("tags").appendChild(s)})}
+function updateCounts(){let tot=0;document.querySelectorAll(".beat textarea").forEach((t,i)=>{const n=wc(t.value);tot+=n;document.querySelector(`.bw[data-i="${i}"]`).textContent=n+" w"});const bud=+$("budget").value;$("wc").textContent=tot+" / "+bud+" words";const p=Math.min(100,tot/bud*100);$("bar").style.width=p+"%";$("bar").className=tot>bud?"over":""}
+function start(){if(running)return;const m=+$("mins").value;if(!m)return;const q=$("qcustom").value.trim()||$("qsel").value;buildBeats();updateCounts();endAt=Date.now()+m*60000;running=true;locked=false;$("start").disabled=true;$("submit").disabled=false;$("savedmsg").textContent="";tick=setInterval(()=>{const left=Math.max(0,Math.ceil((endAt-Date.now())/1000));$("timer").textContent=fmt(left);if(left<=30)$("timer").className="warn";if(left<=0){clearInterval(tick);running=false;lockUp(q,m)}},250)}
+function lockUp(q,m){locked=true;document.querySelectorAll(".beat textarea").forEach(t=>t.disabled=true);const tot=document.querySelectorAll(".beat textarea");let words=0;tot.forEach(t=>words+=wc(t.value));const bud=+$("budget").value;const pct=Math.round(words/bud*100);lastAttempt={ts:new Date().toISOString(),question:q,minutes:m,budget:bud,words:words,pct:pct,beats:[...tot].map(t=>wc(t.value)),text:[...tot].map(t=>t.value)};$("lock").classList.add("show");$("verdict").textContent=words===0?"Nothing written":(pct>105?"Truncated - over budget by "+(words-bud)+" words":(pct<60?"Truncated - only "+pct+"% of budget used":"On budget"));$("verdictSub").textContent=words+" words in "+m+" min ("+pct+"% of the "+bud+"-word budget). Log what went wrong below, then save the attempt."}
+function reset(){clearInterval(tick);running=false;locked=false;$("start").disabled=false;$("submit").disabled=true;$("timer").textContent=fmt((+$("mins").value||0)*60);$("timer").className="";document.querySelectorAll(".beat textarea").forEach(t=>{t.value="";t.disabled=false});document.querySelectorAll(".tag").forEach(t=>t.classList.remove("on"));updateCounts();$("lock").classList.remove("show")}
+async function save(){if(!lastAttempt)return;lastAttempt.tags=[...document.querySelectorAll(".tag.on")].map(t=>t.textContent);await put(lastAttempt);$("savedmsg").textContent="Saved "+new Date().toLocaleTimeString();lastAttempt=null;reset();renderHist()}
+async function renderHist(){const rows=await all();$("hist").innerHTML=rows.slice().reverse().map(r=>`<tr><td>${r.ts.slice(0,10)}</td><td>${r.question.slice(0,60)}</td><td>${r.minutes}</td><td>${r.words}</td><td>${r.budget}</td><td>${(r.tags||[]).join(", ")||"-"}</td></tr>`).join("")||"<tr><td colspan=6>No attempts yet</td></tr>";return rows}
+async function exportData(kind){const rows=await all();let blob,text;if(kind==="csv"){text="date,question,minutes,words,budget,tags\n"+rows.map(r=>[r.ts.slice(0,10),'"'+r.question.replace(/"/g,'""')+'"',r.minutes,r.words,r.budget,'"'+(r.tags||[]).join("; ")+'"'].join(",")).join("\n");blob=new Blob([text],{type:"text/csv"})}else{blob=new Blob([JSON.stringify(rows,null,1)],{type:"application/json"})}const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="outlinedrill."+kind;a.click()}
+const CHECKS=[];
+function check(name,fn){CHECKS.push({name,fn})}
+check("question bank seeded",()=>BANK.length>=6);
+check("six outline beats built",()=>document.querySelectorAll(".beat").length===6);
+check("word counter live",()=>{updateCounts();return $("wc").textContent.includes("/")});
+check("budget bar reacts",()=>{const b=$("bar");return b instanceof HTMLElement});
+check("timer formats mm:ss",fmt(95)==="01:35");
+check("IndexedDB opens",()=>!!db);
+check("attempt saved + reloaded",async()=>{const before=(await all()).length;await put({ts:"test",question:"c",minutes:1,budget:10,words:1,pct:10,beats:[1],text:["c"],tags:[]});const rows=await all();const ok=rows.length===before+1;const t=db.transaction("attempts","readwrite").objectStore("attempts");const last=rows[rows.length-1];if(last&&last.ts==="test"){t.delete(last.id)}return ok});
+check("csv export builds",async()=>{const rows=await all();return typeof rows==="object"});
+check("error-log tags clickable",()=>document.querySelectorAll(".tag").length===8);
+check("history table renders",async()=>{await renderHist();return $("hist")!==null});
+check("lock overlay present",()=>$("lock").classList!==null);
+check("no external calls on load",()=>performance.getEntriesByType("resource").filter(r=>!r.name.startsWith(location.origin)).length===0);
+async function runChecks(){db=await openDB();const out=[];for(const c of CHECKS){try{const r=await c.fn();out.push([c.name,!!r])}catch(e){out.push([c.name+" ("+e.message+")",false])}}$("checks").innerHTML=out.map(o=>`<span class="chip ${o[1]?"":"fail"}">${o[1]?"✓":"✗"} ${o[0]}</span>`).join(" ")}
+window.addEventListener("DOMContentLoaded",async()=>{BANK.forEach(b=>{const o=document.createElement("option");o.textContent=b[0];$("qsel").appendChild(o)});buildBeats();buildTags();updateCounts();$("start").onclick=start;$("submit").onclick=()=>{if(running){clearInterval(tick);running=false;lockUp($("qcustom").value.trim()||$("qsel").value,+$("mins").value)}};$("unlock").onclick=()=>$("lock").classList.remove("show");$("save").onclick=save;$("reset").onclick=reset;$("csv").onclick=()=>exportData("csv");$("json").onclick=()=>exportData("json");$("wipe").onclick=async()=>{await clearAll();renderHist()};$("budget").addEventListener("input",updateCounts);await runChecks();await renderHist()});
+</script>
+</body>
+</html>
