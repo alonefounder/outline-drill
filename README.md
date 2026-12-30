@@ -28,3 +28,5 @@ Everything is local: attempts live in IndexedDB in the browser. No account, no s
 Live app: https://alonefounder.github.io/outline-drill/
 
 Built for VentureForge: Winter Break Startup Challenge (Devpost 32470), solo entry. Stack: plain HTML/CSS/JS, IndexedDB.
+
+**Demo video** - https://vimeo.com/1258693940 (1:04 walkthrough: setup, drill, outline editor, budget bar, verdict, save)
